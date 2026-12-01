@@ -10,6 +10,29 @@ import { SNSClient, PublishCommand } from "@aws-sdk/client-sns";
 
 database.config(appConfig.database);
 
+// DB columns hold JSON strings; values read back from the queue are already serialized
+const serializeJSON = (value: any): string | null => {
+	if (value === null || value === undefined) return null;
+	return typeof value === "string" ? value : JSON.stringify(value);
+};
+
+const parseJSON = (value: any): any => {
+	if (typeof value !== "string") return value ?? null;
+
+	try {
+		return JSON.parse(value);
+	} catch {
+		return null;
+	}
+};
+
+const serializeNotification = (notification: any): any => ({
+	...notification,
+	config: serializeJSON(notification.config),
+	payload: serializeJSON(notification.payload),
+	outcome: serializeJSON(notification.outcome)
+});
+
 export async function createJobNotification(job: any, jobStatus: string): Promise<any> {
 	if (!job.notification || !job.notification.type) {
 		return { status: "SKIPPED" };
@@ -75,7 +98,7 @@ export async function createJobNotification(job: any, jobStatus: string): Promis
 
 			// JOB: NOTIFICATION: QUEUE: INSERT
 			try {
-				await database.table("jobs_notifications_queue").insert(notification); // .onConflict('key').merge();
+				await database.table("jobs_notifications_queue").insert(serializeNotification(notification)); // .onConflict('key').merge();
 			} catch (error: Error | any) {
 				logger.console("NOTIFIER", "ERROR", "Failed to insert notification queue!", { ...error });
 			}
@@ -99,12 +122,7 @@ export async function createJobNotification(job: any, jobStatus: string): Promis
 
 	try {
 		// JOB: NOTIFICATION: INSERT
-		await database.table("jobs_notifications").insert({
-			...notification,
-			config: notification.config ? JSON.stringify(notification.config) : null,
-			payload: notification.payload ? JSON.stringify(notification.payload) : null,
-			outcome: notification.outcome ? JSON.stringify(notification.outcome) : null
-		});
+		await database.table("jobs_notifications").insert(serializeNotification(notification));
 	} catch (error: Error | any) {
 		logger.console("NOTIFIER", "ERROR", "Failed to create job notification record!", { notification_key: notification.key, ...error });
 		notifyOutcome = { status: "FAILED", error: { message: error.message || "Unknown error occurred!" } }; // , outcome: notifyOutcome
@@ -135,7 +153,7 @@ export async function retryJobNotification(notification: any): Promise<any> {
 		notifications_failed_count: 0
 	};
 
-	let notifyOutcome = await notify(JSON.parse(notification.config), JSON.parse(notification.payload));
+	let notifyOutcome = await notify(parseJSON(notification.config), parseJSON(notification.payload));
 
 	try {
 		notification.status = notifyOutcome.status || "FAILED";
@@ -154,7 +172,7 @@ export async function retryJobNotification(notification: any): Promise<any> {
 
 				// JOB: NOTIFICATION: QUEUE: UPDATE OR INSERT
 				try {
-					await database.table("jobs_notifications_queue").insert(notification).onConflict("key").merge();
+					await database.table("jobs_notifications_queue").insert(serializeNotification(notification)).onConflict("key").merge();
 				} catch (error: Error | any) {}
 
 				notificationStats.notifications_retried_count = 1;
@@ -173,15 +191,7 @@ export async function retryJobNotification(notification: any): Promise<any> {
 		}
 
 		// JOB: NOTIFICATION: UPDATE
-		await database
-			.table("jobs_notifications")
-			.where("key", notification.key)
-			.update({
-				...notification,
-				config: notification.config ? JSON.stringify(notification.config) : null,
-				payload: notification.payload ? JSON.stringify(notification.payload) : null,
-				outcome: notification.outcome ? JSON.stringify(notification.outcome) : null
-			});
+		await database.table("jobs_notifications").where("key", notification.key).update(serializeNotification(notification));
 
 		if (notifyOutcome.status === "SUCCESSFUL") {
 			notifyOutcome = { status: "SUCCESSFUL" };
@@ -261,12 +271,14 @@ async function notifyHttp(config: any, payload: any): Promise<any> {
 
 	const response = await axios.request(requestConfig);
 
+	const isSuccessful = response.status >= 200 && response.status < 300;
+
 	let outcome: any = {
-		status: response.status === 200 ? "SUCCESSFUL" : "FAILED",
+		status: isSuccessful ? "SUCCESSFUL" : "FAILED",
 		http_status_code: response.status
 	};
 
-	if (response.status !== 200) outcome.error = { message: response.statusText || "Unknown error occurred!" };
+	if (!isSuccessful) outcome.error = { message: response.statusText || "Unknown error occurred!" };
 	if (response.headers) outcome.header = response.headers;
 	if (response.data) outcome.body = response.data;
 

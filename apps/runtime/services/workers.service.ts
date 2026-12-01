@@ -62,7 +62,7 @@ export const maintainInstanceWorkers = async (instanceKey: string): Promise<void
 			.update({
 				job_key: null,
 				outcome: null,
-				status: database.knex.raw(`CASE WHEN \`index\` < ? THEN 'IDLE' ELSE 'TERMINATED' END`, [appConfig.runtime.workers.max]),
+				status: database.knex.raw(`CASE WHEN ?? < ? THEN 'IDLE' ELSE 'TERMINATED' END`, ["index", appConfig.runtime.workers.max]),
 				updated_at: now
 			});
 
@@ -172,15 +172,12 @@ export const spawnInstanceWorkerForJob = async (
 				signal
 			});
 
-			workersProcessMap.delete(workerKey);
+			if (workersProcessMap.get(workerKey) === child) workersProcessMap.delete(workerKey);
 			await idleInstanceWorker(instanceKey, workerKey, { message: "Worker exited!", exit_code: code, exit_signal: signal });
 
+			// A non-zero exit means the worker crashed before it could finalize the job
 			if (code !== 0) {
-				await database
-					.table("jobs")
-					.where("key", jobKey)
-					.whereNotIn("status", ["COMPLETED", "CANCELLED", "DELETED", "FAILED", "TIMEOUT"])
-					.update({ status: "PENDING", updated_at: getNow(), locked_by: null });
+				await releaseCrashedJobs([jobKey], { message: "Worker exited unexpectedly!", exit_code: code, exit_signal: signal });
 			}
 		});
 
@@ -192,9 +189,12 @@ export const spawnInstanceWorkerForJob = async (
 				...error
 			});
 
-			workersProcessMap.delete(workerKey);
+			if (workersProcessMap.get(workerKey) === child) workersProcessMap.delete(workerKey);
 
 			await idleInstanceWorker(instanceKey, workerKey, { message: error.message || "Unknown error occurred!", exit_signal: "ERROR" });
+
+			// The worker process could not be started (or failed), so the job would otherwise stay QUEUED without a queue entry
+			await releaseCrashedJobs([jobKey], { message: error.message || "Worker couldn't be started!" });
 		});
 
 		workersProcessMap.set(workerKey, child);
@@ -203,6 +203,26 @@ export const spawnInstanceWorkerForJob = async (
 	} catch (error: Error | any) {
 		await logger.insert("INSTANCE", "ERROR", "Failed to spawn worker for the job!", { job_key: jobKey, ...error });
 		throw error;
+	}
+};
+
+// Puts jobs of crashed/killed workers back to PENDING, or FAILED when no tries are left
+export const releaseCrashedJobs = async (jobKeys: string[], outcome: any): Promise<void> => {
+	if (!jobKeys.length) return;
+
+	try {
+		await database
+			.table("jobs")
+			.whereIn("key", jobKeys)
+			.whereNotIn("status", ["COMPLETED", "CANCELLED", "DELETED", "FAILED", "TIMEOUT", "RETRYING", "PENDING"])
+			.update({
+				outcome: JSON.stringify(outcome),
+				status: database.knex.raw("CASE WHEN ?? < ?? THEN 'PENDING' ELSE 'FAILED' END", ["try_count", "try_max"]),
+				updated_at: getNow(),
+				locked_by: null
+			});
+	} catch (error: Error | any) {
+		await logger.insert("INSTANCE", "ERROR", "Failed to release crashed worker jobs!", { job_keys: jobKeys, ...error });
 	}
 };
 

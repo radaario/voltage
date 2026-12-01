@@ -215,11 +215,8 @@ export class JobLifecycleService {
 	}
 
 	exitWorker(job: JobRow): Promise<void> {
-		if (job.status === "COMPLETED") {
-			process.exit(0);
-		} else {
-			process.exit(1);
-		}
+		// The job status (COMPLETED, RETRYING or FAILED) is already persisted; a non-zero exit is reserved for crashes
+		process.exit(0);
 	}
 
 	getTempJobDir(): string {

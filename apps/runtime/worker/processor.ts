@@ -90,10 +90,6 @@ export class JobOutputProcessor {
 			// Duration
 			if (this.output.config?.duration) ffmpegArgs.push("-t", String(this.output.config.duration));
 
-			// Ffmpeg Preset
-			const ffmpegPreset = this.getConfigPreset();
-			if (ffmpegPreset) ffmpegArgs.push("-preset", ffmpegPreset);
-
 			ffmpegArgs.push(jobInputAudioFilePath);
 
 			await new Promise<void>((resolve, reject) => {
@@ -191,10 +187,17 @@ export class JobOutputProcessor {
 			// Offset
 			if (this.output.config?.offset) ffmpegArgs.push("-ss", String(this.output.config.offset));
 
-			// Image quality
+			// Image quality: 0-100 where higher is better
 			const imageQuality = this.getConfigQuality(this.output.config?.image_quality);
-			if (imageQuality) {
-				ffmpegArgs.push("-quality", String(this.calculateQuality(imageQuality, 1, 31)));
+			if (imageQuality !== null) {
+				const imageFormat = (this.output.config?.format || "JPG").toUpperCase();
+
+				if (["JPG", "JPEG"].includes(imageFormat)) {
+					// mjpeg qscale is lower-is-better (2 best, 31 worst)
+					ffmpegArgs.push("-q:v", String(this.calculateQuality(100 - imageQuality, 2, 31)));
+				} else if (imageFormat === "WEBP") {
+					ffmpegArgs.push("-quality", String(imageQuality));
+				}
 			}
 
 			// Extract only one frame
@@ -203,10 +206,6 @@ export class JobOutputProcessor {
 			// Video filters for thumbnail
 			const videoFilters = this.buildVideoFilters();
 			if (videoFilters.length > 0) ffmpegArgs.push("-vf", videoFilters.join(","));
-
-			// Ffmpeg Preset
-			const ffmpegPreset = this.getConfigPreset();
-			if (ffmpegPreset) ffmpegArgs.push("-preset", ffmpegPreset);
 
 			ffmpegArgs.push(this.tempJobOutputFilePath);
 
@@ -234,45 +233,69 @@ export class JobOutputProcessor {
 
 	private async processVideoOrAudio(): Promise<any> {
 		try {
+			const outputType = this.output.type.toUpperCase();
+			const isVideo = outputType === "VIDEO";
+			const isAudio = outputType === "AUDIO";
+
+			const generateSilentAudio = isAudio && this.job.input?.audio === false;
+			const generateBlackVideo = isVideo && this.job.input?.video === false;
+
 			const ffmpegArgs: string[] = ["-y"];
 
 			// Ffmpeg Threads
 			const ffmpegThreads = this.getConfigThreads();
 			if (ffmpegThreads) ffmpegArgs.push("-threads", ffmpegThreads);
 
-			ffmpegArgs.push("-i", this.tempJobInputFilePath);
+			// INPUTs: input options must precede their own "-i"; output options must follow all inputs
+			let inputsCount = 0;
+			let videoInputIndex = 0;
+			let imageInputIndex = -1;
 
-			if (["AUDIO"].includes(this.output.type) && this.job.input?.audio === false) {
-				// ffmpegArgs.push("-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100", "-map", "0:a?", "-map", "1:a");
-				/*
+			if (generateSilentAudio) {
 				ffmpegArgs.push(
 					"-f",
 					"lavfi",
-					"-i",
-					"anullsrc=channel_layout=stereo:sample_rate=44100",
-					"-filter_complex",
-					"[0:a][1:a]amix=inputs=2:duration=longest"
-				);
-				*/
-
-				ffmpegArgs.splice(0, ffmpegArgs.length);
-				ffmpegArgs.push(
-					"-f",
-					"lavfi",
-					"-i",
-					"anullsrc=channel_layout=stereo:sample_rate=44100",
 					"-t",
 					String(this.output.config?.duration || this.jobInputDuration || 10.0),
-					"-shortest"
+					"-i",
+					"anullsrc=channel_layout=stereo:sample_rate=44100"
 				);
+				inputsCount++;
+			} else {
+				ffmpegArgs.push("-i", this.tempJobInputFilePath);
+				inputsCount++;
+
+				if (generateBlackVideo) {
+					const jobInputWidth = this.job.config?.width || this.job.input?.width || 1920;
+					const jobInputHeight = this.job.config?.height || this.job.input?.height || 1080;
+
+					ffmpegArgs.push(
+						"-f",
+						"lavfi",
+						"-t",
+						String(this.jobInputDuration || this.output.config?.duration || 10.0),
+						"-i",
+						`color=c=black:s=${jobInputWidth}x${jobInputHeight}`
+					);
+					videoInputIndex = inputsCount++;
+				}
 			}
 
-			// if (this.job.input?.audio !== false) {
-			// Offset
-			if (this.output.config?.offset) ffmpegArgs.push("-ss", String(this.output.config.offset));
+			if (isVideo && this.output.config?.video_first_frame_image_url) {
+				ffmpegArgs.push("-i", this.output.config.video_first_frame_image_url);
+				imageInputIndex = inputsCount++;
+			}
+
+			// Offset (generated silence has no content to skip)
+			if (!generateSilentAudio && this.output.config?.offset) ffmpegArgs.push("-ss", String(this.output.config.offset));
 
 			// Duration
 			if (this.output.config?.duration) ffmpegArgs.push("-t", String(this.output.config.duration));
+
+			if (generateBlackVideo) ffmpegArgs.push("-shortest");
+
+			// Audio only output must not carry video streams (e.g. OGG would mux a theora stream)
+			if (isAudio) ffmpegArgs.push("-vn");
 
 			// Audio codec
 			if (this.output.config?.audio_codec) ffmpegArgs.push("-c:a", this.output.config.audio_codec);
@@ -291,32 +314,23 @@ export class JobOutputProcessor {
 			if (audioQuality) {
 				ffmpegArgs.push("-q:a", String(this.calculateQuality(audioQuality, 0, 9)));
 			}
-			// }
 
-			if (["VIDEO"].includes(this.output.type) && this.job.input?.video === false) {
-				const jobInputWidth = this.job.config?.width || this.job.input?.width || 1920;
-				const jobInputHeight = this.job.config?.height || this.job.input?.height || 1080;
+			if (isVideo) {
+				const videoFilters = this.buildVideoFilters();
 
-				ffmpegArgs.push(
-					"-f",
-					"lavfi",
-					"-i",
-					`color=c=black:s=${jobInputWidth}x${jobInputHeight}`,
-					"-t",
-					String(this.output.config?.duration || this.jobInputDuration || 10.0),
-					"-shortest"
-				);
-			}
+				if (imageInputIndex >= 0) {
+					// Video first frame image overlay; "-vf" can't be combined with "-filter_complex", so video filters are chained here
+					const videoFiltersChain = videoFilters.length > 0 ? `${videoFilters.join(",")},` : "";
 
-			if (["VIDEO"].includes(this.output.type)) {
-				// Video first frame image overlay
-				if (this.output.config?.video_first_frame_image_url) {
-					ffmpegArgs.push("-i", this.output.config.video_first_frame_image_url);
 					ffmpegArgs.push(
 						"-filter_complex",
-						"[0:v]format=yuv420p,drawbox=0:0:iw:ih:black:t=fill:enable='eq(n,0)'[bg];[1:v]scale=w=min(iw\,in_w):h=min(ih\,in_h):force_original_aspect_ratio=decrease[scaled];[bg][scaled]overlay=(W-w)/2:(H-h)/2:enable='eq(n,0)'[v]"
+						`[${videoInputIndex}:v]${videoFiltersChain}format=yuv420p,drawbox=0:0:iw:ih:black:t=fill:enable='eq(n,0)'[bg];` +
+							`[${imageInputIndex}:v]scale=w=min(iw\\,in_w):h=min(ih\\,in_h):force_original_aspect_ratio=decrease[scaled];` +
+							`[bg][scaled]overlay=(W-w)/2:(H-h)/2:enable='eq(n,0)'[v]`
 					);
-					ffmpegArgs.push("-map", "[v]");
+					ffmpegArgs.push("-map", "[v]", "-map", "0:a?");
+				} else if (videoFilters.length > 0) {
+					ffmpegArgs.push("-vf", videoFilters.join(","));
 				}
 
 				// Video subtitle burn-in
@@ -344,21 +358,17 @@ export class JobOutputProcessor {
 				// Video frame rate
 				if (this.output.config?.video_frame_rate) ffmpegArgs.push("-r", this.parseFrameRate(this.output.config.video_frame_rate));
 
-				// Video quality
+				// Video quality: 0-100 where higher is better, while ffmpeg's qscale is lower-is-better (1 best, 31 worst)
 				const videoQuality = this.getConfigQuality(this.output.config?.video_quality);
 				if (videoQuality) {
 					// ffmpegArgs.push("-crf", String(this.calculateQuality(videoQuality, 0, 51)));
-					ffmpegArgs.push("-q:v", String(this.calculateQuality(videoQuality, 0, 51)));
+					ffmpegArgs.push("-q:v", String(this.calculateQuality(100 - videoQuality, 1, 31)));
 				}
 
-				// Video filters
-				const videoFilters = this.buildVideoFilters();
-				if (videoFilters.length > 0) ffmpegArgs.push("-vf", videoFilters.join(","));
+				// Ffmpeg Preset (video encoders only)
+				const ffmpegPreset = this.getConfigPreset();
+				if (ffmpegPreset) ffmpegArgs.push("-preset", ffmpegPreset);
 			}
-
-			// Ffmpeg Preset
-			const ffmpegPreset = this.getConfigPreset();
-			if (ffmpegPreset) ffmpegArgs.push("-preset", ffmpegPreset);
 
 			// Ffmpeg Minimum & Maximum Bit Rate
 			const ffmpegBitRateMin = this.getConfigBitRateMin();
@@ -383,7 +393,6 @@ export class JobOutputProcessor {
 			throw new Error(`Failed to process job output! ${error.message || ""}!`.trim());
 		}
 	}
-
 	private buildVideoFilters(): string[] {
 		const videoFilters: string[] = [];
 
@@ -615,12 +624,16 @@ export class JobOutputProcessor {
 	}
 
 	private getConfigPreset(): string | null {
+		// "DEFAULT" means the encoder's own default; passing "-preset default" is rejected by encoders like libx264
+		const toFfmpegPreset = (preset: string): string | null =>
+			preset.toUpperCase() === "DEFAULT" ? null : preset.toLocaleLowerCase().replace("_", "");
+
 		if (this.output.config?.preset === null) {
 			return null;
 		}
 
 		if (this.output.config?.preset && FFMPEG_PRESETS.includes(this.output.config.preset.toUpperCase())) {
-			return this.output.config.preset.toLocaleLowerCase().replace("_", "");
+			return toFfmpegPreset(this.output.config.preset);
 		}
 
 		if (this.job.config?.ffmpeg_preset === null) {
@@ -628,11 +641,11 @@ export class JobOutputProcessor {
 		}
 
 		if (this.job.config?.ffmpeg_preset && FFMPEG_PRESETS.includes(this.job.config.ffmpeg_preset.toUpperCase())) {
-			return this.job.config.ffmpeg_preset.toLocaleLowerCase().replace("_", "");
+			return toFfmpegPreset(this.job.config.ffmpeg_preset);
 		}
 
 		if (appConfig.utils.ffmpeg?.preset && FFMPEG_PRESETS.includes(appConfig.utils.ffmpeg.preset)) {
-			return appConfig.utils.ffmpeg.preset.toLocaleLowerCase().replace("_", "");
+			return toFfmpegPreset(appConfig.utils.ffmpeg.preset);
 		}
 
 		return null;

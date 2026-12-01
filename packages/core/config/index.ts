@@ -201,7 +201,7 @@ export const config = {
 		process_timeout: getEnvNumber("VOLTAGE_JOBS_PROCESS_TIMEOUT", 30 * 60 * 1000), // 30 minutes
 		enqueue_on_receive: getEnvBoolean("VOLTAGE_JOBS_ENQUEUE_ON_RECEIVE", true), // Enqueue job immediately on receive
 		enqueue_limit: getEnvNumber("VOLTAGE_JOBS_ENQUEUE_LIMIT", 10), // Max jobs to enqueue at once
-		retention: getEnvNumber("VOLTAGE_JOBS_RETENTION", 24 * 60 * 60 * 1000), // 24 hours
+		retention: getEnvNumber("VOLTAGE_JOBS_RETENTION", 7 * 24 * 60 * 60 * 1000), // 7 days
 		input_analysis: getEnvBoolean("VOLTAGE_JOBS_INPUT_ANALYSIS", true), // Analyze job input
 		preview_generation: getEnvBoolean("VOLTAGE_JOBS_PREVIEW_GENERATION", true), // Generate preview for job input
 		nsfw_detection: getEnvBoolean("VOLTAGE_JOBS_NSFW_DETECTION", false), // NSFW detection for job input

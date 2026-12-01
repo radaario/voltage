@@ -55,19 +55,44 @@ describe("Jobs Service", () => {
 	});
 
 	describe("timeoutQueuedJobs", () => {
-		it("should timeout queued jobs that exceeded queue timeout", async () => {
-			const mockQuery: any = {
-				where: vi.fn().mockReturnThis(),
-				update: vi.fn().mockResolvedValue(2)
+		it("should timeout queued jobs and remove their stale unlocked queue entries", async () => {
+			const selectJobsQuery: any = {
+				select: vi.fn().mockReturnThis(),
+				where: vi.fn().mockReturnThis()
+			};
+			selectJobsQuery.where.mockReturnValueOnce(selectJobsQuery).mockResolvedValueOnce([{ key: "job1" }, { key: "job2" }]);
+
+			const lockedQueueQuery: any = {
+				select: vi.fn().mockReturnThis(),
+				whereIn: vi.fn().mockReturnThis(),
+				whereNotNull: vi.fn().mockResolvedValue([{ key: "job2" }])
 			};
 
-			(database.table as any).mockReturnValue(mockQuery);
+			const deleteQueueQuery: any = {
+				whereIn: vi.fn().mockReturnThis(),
+				whereNull: vi.fn().mockReturnThis(),
+				delete: vi.fn().mockResolvedValue(1)
+			};
+
+			const updateJobsQuery: any = {
+				whereIn: vi.fn().mockReturnThis(),
+				where: vi.fn().mockReturnThis(),
+				update: vi.fn().mockResolvedValue(1)
+			};
+
+			(database.table as any)
+				.mockReturnValueOnce(selectJobsQuery)
+				.mockReturnValueOnce(lockedQueueQuery)
+				.mockReturnValueOnce(deleteQueueQuery)
+				.mockReturnValueOnce(updateJobsQuery);
 
 			await timeoutQueuedJobs();
 
-			expect(database.table).toHaveBeenCalledWith("jobs");
-			expect(mockQuery.where).toHaveBeenCalledWith("status", "QUEUED");
-			expect(mockQuery.update).toHaveBeenCalledWith(
+			expect(selectJobsQuery.where).toHaveBeenCalledWith("status", "QUEUED");
+			expect(deleteQueueQuery.whereIn).toHaveBeenCalledWith("key", ["job1"]);
+			expect(deleteQueueQuery.delete).toHaveBeenCalled();
+			expect(updateJobsQuery.whereIn).toHaveBeenCalledWith("key", ["job1"]);
+			expect(updateJobsQuery.update).toHaveBeenCalledWith(
 				expect.objectContaining({
 					started_at: null,
 					completed_at: null,
@@ -79,9 +104,10 @@ describe("Jobs Service", () => {
 
 		it("should handle timeout errors gracefully", async () => {
 			const mockQuery: any = {
-				where: vi.fn().mockReturnThis(),
-				update: vi.fn().mockRejectedValue(new Error("Database error"))
+				select: vi.fn().mockReturnThis(),
+				where: vi.fn().mockReturnThis()
 			};
+			mockQuery.where.mockReturnValueOnce(mockQuery).mockRejectedValueOnce(new Error("Database error"));
 
 			(database.table as any).mockReturnValue(mockQuery);
 

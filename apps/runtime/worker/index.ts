@@ -39,57 +39,74 @@ async function run() {
 
 	// Load and parse job
 	const rawJob = await lifecycle.loadJob();
+
+	// Guard against duplicate runs (e.g. stale queue entries) of an already finalized job
+	if (["COMPLETED", "CANCELLED", "DELETED", "FAILED", "TIMEOUT"].includes(rawJob.status)) {
+		await logger.insert("WORKER", "WARNING", "Job is already finalized, skipping processing!", {
+			job_key: rawJob.key,
+			job_status: rawJob.status
+		});
+		process.exit(0);
+	}
+
 	const job = lifecycle.parseJob(rawJob);
 
 	const jobOutputs = await lifecycle.getOutputs();
+
+	const jobOutputsAlreadyCompleted = jobOutputs.length > 0 && jobOutputs.every((output) => output.status === "COMPLETED");
 
 	// Start worker status monitoring
 	lifecycle.startWorkerStatusInterval();
 
 	try {
-		// Update job status to STARTED
-		await lifecycle.updateJob(job, { status: "STARTED", progress: 0, started_at: getNow() });
+		if (jobOutputsAlreadyCompleted) {
+			// All outputs completed in a previous attempt; the input may no longer exist, so skip re-downloading it
+			await logger.insert("WORKER", "INFO", "All job outputs are already completed, skipping processing!");
+		} else {
+			// Update job status to STARTED
+			await lifecycle.updateJob(job, { status: "STARTED", progress: 0, started_at: getNow() });
 
-		// Step 1: Download input
-		await lifecycle.updateJob(job, { status: "DOWNLOADING" });
-		await steps.downloadInput(job, jobStats);
-		await lifecycle.updateJob(job, { status: "DOWNLOADED", downloaded_at: getNow() }, JOB_PROGRESS_PER_STEP);
+			// Step 1: Download input
+			await lifecycle.updateJob(job, { status: "DOWNLOADING" });
+			await steps.downloadInput(job, jobStats);
+			await lifecycle.updateJob(job, { status: "DOWNLOADED", downloaded_at: getNow() }, JOB_PROGRESS_PER_STEP);
 
-		// Step 2: Analyze input
-		await lifecycle.updateJob(job, { status: "ANALYZING" });
-		await steps.analyzeInput(job, jobStats);
+			// Step 2: Analyze input
+			await lifecycle.updateJob(job, { status: "ANALYZING" });
+			await steps.analyzeInput(job, jobStats);
 
-		// Step 3: Generate preview
-		const jobInputPreview = await steps.generateInputPreview(job, jobStats);
+			// Step 3: Generate preview
+			const jobInputPreview = await steps.generateInputPreview(job, jobStats);
 
-		// Step 4: Detect NSFW
-		await steps.detectInputNSFW(job, jobInputPreview?.temp_path, jobStats);
+			// Step 4: Detect NSFW
+			await steps.detectInputNSFW(job, jobInputPreview?.temp_path, jobStats);
 
-		await lifecycle.updateJob(job, { status: "ANALYZED", analyzed_at: getNow() }, JOB_PROGRESS_PER_STEP);
+			await lifecycle.updateJob(job, { status: "ANALYZED", analyzed_at: getNow() }, JOB_PROGRESS_PER_STEP);
 
-		jobStats.inputs_completed_count = 1;
-		jobStats.inputs_completed_duration = job.input?.duration || 0.0;
+			jobStats.inputs_completed_count = 1;
+			jobStats.inputs_completed_duration = job.input?.duration || 0.0;
 
-		// Step 5: Process outputs
-		await lifecycle.updateJob(job, { status: "PROCESSING" });
+			// Step 5: Process outputs
+			await lifecycle.updateJob(job, { status: "PROCESSING" });
 
-		const jobOutputsProcessedCount = await steps.processOutputs(job, jobOutputs, jobStats, async ({ job, output }) => {
-			job && (await lifecycle.updateJob(job));
-			output && (await lifecycle.updateJobOutput(output));
-		});
-
-		await lifecycle.updateJob(job, { status: "PROCESSED", processed_at: getNow() });
-
-		// Step 6: Upload outputs
-		if (jobOutputsProcessedCount > 0) {
-			await lifecycle.updateJob(job, { status: "UPLOADING" });
-
-			const jobOutputsUploadedCount = await steps.uploadOutputs(job, jobOutputs, jobStats, async ({ job, output }) => {
+			const jobOutputsProcessedCount = await steps.processOutputs(job, jobOutputs, jobStats, async ({ job, output }) => {
 				job && (await lifecycle.updateJob(job));
 				output && (await lifecycle.updateJobOutput(output));
 			});
 
-			await lifecycle.updateJob(job, { status: "UPLOADED", uploaded_at: getNow() });
+			await lifecycle.updateJob(job, { status: "PROCESSED", processed_at: getNow() });
+
+			// Step 6: Upload outputs
+			if (jobOutputsProcessedCount > 0) {
+				await lifecycle.updateJob(job, { status: "UPLOADING" });
+
+				const jobOutputsUploadedCount = await steps.uploadOutputs(job, jobOutputs, jobStats, async ({ job, output }) => {
+					job && (await lifecycle.updateJob(job));
+					output && (await lifecycle.updateJobOutput(output));
+				});
+
+				await lifecycle.updateJob(job, { status: "UPLOADED", uploaded_at: getNow() });
+			}
 		}
 
 		// Validate all outputs completed successfully
@@ -106,7 +123,12 @@ async function run() {
 	// Step 7: Finalize job
 	await lifecycle.finalizeJob(job, jobOutputs, jobStats);
 
-	await lifecycle.updateJob(job, { progress: 100.0, completed_at: getNow() });
+	// finalizeJob may switch the status to RETRYING
+	if ((job.status as string) === "RETRYING") {
+		await lifecycle.updateJob(job);
+	} else {
+		await lifecycle.updateJob(job, { progress: 100.0, completed_at: getNow() });
+	}
 	await stats.update(jobStats);
 
 	await lifecycle.exitWorker(job);

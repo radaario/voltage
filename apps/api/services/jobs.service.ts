@@ -372,6 +372,9 @@ export const retryJob = async (job_key: string, output_key?: string) => {
 		throw new Error("NOT_ALLOWED");
 	}
 
+	// Remove a stale queue entry (e.g. retrying a QUEUED job) before resetting, otherwise the job would be picked up twice
+	await database.table("jobs_queue").where("key", job_key).delete();
+
 	await database.table("jobs_outputs").whereIn("key", updatedJobOutputsKeys).update({
 		outcome: null,
 		status: "PENDING",

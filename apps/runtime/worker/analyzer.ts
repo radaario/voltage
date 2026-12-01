@@ -123,31 +123,34 @@ export class JobAnalyzer {
 
 			let ffprobeAttributes = "";
 
-			if (this.job.config.ffprobe_general_attributes) {
-				ffprobeAttributes = `format=${this.job.config.ffprobe_general_attributes.join(",").toLocaleLowerCase()}`;
+			const generalAttributes: string[] | undefined = this.job.config?.ffprobe_general_attributes;
+			const videoAttributesConfig: string[] | undefined = this.job.config?.ffprobe_video_attributes;
+			const audioAttributesConfig: string[] | undefined = this.job.config?.ffprobe_audio_attributes;
+
+			if (generalAttributes) {
+				ffprobeAttributes = `format=${generalAttributes.join(",").toLocaleLowerCase()}`;
 			}
 
-			if (this.job.config.ffprobe_video_attributes || this.job.config.ffprobe_audio_attributes) {
+			if (videoAttributesConfig || audioAttributesConfig) {
 				const commonAttributes = ["codec_type"];
 
-				const videoAttributes = this.job.config.ffprobe_video_attributes.map((p: string) => this.sanitizeAttribute(p));
-				const audioAttributes = this.job.config.ffprobe_audio_attributes.map((p: string) => this.sanitizeAttribute(p));
+				const videoAttributes = (videoAttributesConfig || []).map((p: string) => this.sanitizeAttribute(p));
+				const audioAttributes = (audioAttributesConfig || []).map((p: string) => this.sanitizeAttribute(p));
 				const streamsAttributes = [...new Set([...commonAttributes, ...videoAttributes, ...audioAttributes])].filter(
 					(p) => p.trim() !== ""
 				);
 
-				ffprobeAttributes = ffprobeAttributes
-					? ffprobeAttributes + ":" + `stream=${streamsAttributes.join(",").toLocaleLowerCase()}`
-					: "";
+				const streamEntries = `stream=${streamsAttributes.join(",").toLocaleLowerCase()}`;
+				ffprobeAttributes = ffprobeAttributes ? `${ffprobeAttributes}:${streamEntries}` : streamEntries;
 			}
 
 			if (ffprobeAttributes) ffprobeArgs.push("-show_entries", ffprobeAttributes);
 
-			if (!this.job.config.ffprobe_general_attributes) {
+			if (!generalAttributes) {
 				ffprobeArgs.push("-show_format");
 			}
 
-			if (!this.job.config.ffprobe_video_attributes && !this.job.config.ffprobe_audio_attributes) {
+			if (!videoAttributesConfig && !audioAttributesConfig) {
 				ffprobeArgs.push("-show_streams");
 			}
 

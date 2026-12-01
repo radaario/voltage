@@ -146,7 +146,8 @@ export class JobStepsService {
 		let outputsProcessedCount = 0;
 
 		for (let index = 0; index < outputs.length; index++) {
-			if (["COMPLETED", "FAILED"].includes(outputs[index].status)) {
+			// Only completed outputs are final; outputs failed in a previous attempt are reprocessed on retry
+			if (["COMPLETED"].includes(outputs[index].status)) {
 				continue;
 			}
 
@@ -155,6 +156,7 @@ export class JobStepsService {
 				output_index: outputs[index].index
 			});
 
+			outputs[index].outcome = null;
 			outputs[index].status = "PROCESSING";
 			outputs[index].started_at = getNow();
 			outputs[index].completed_at = null;

@@ -1,17 +1,26 @@
 import { config as appConfig } from "@voltage/core/config";
 import { database, logger, storage, subtractNow } from "@voltage/utils";
 
+// Jobs in these statuses are never processed again, so they expire after the jobs retention
+const FINALIZED_JOB_STATUSES = ["COMPLETED", "FAILED", "TIMEOUT", "CANCELLED", "DELETED"];
+
 export const cleanupCompletedJobs = async (): Promise<void> => {
 	if (appConfig.jobs.retention > 0) {
 		// JOBs: CLEANUP
 		logger.console("INSTANCE", "INFO", "Cleaning up completed jobs...");
 
+		const retentionCutoff = subtractNow(appConfig.jobs.retention || 7 * 24 * 60 * 60 * 1000, "milliseconds"); // in milliseconds, default 7 days
+
 		const jobsToHardDelete = await database
 			.table("jobs")
 			.select("key")
-			.where("status", "COMPLETED")
-			.whereNotNull("completed_at")
-			.where("completed_at", "<=", subtractNow(appConfig.jobs.retention || 24 * 60 * 60 * 1000, "milliseconds")); // in milliseconds, default 24 hours
+			.whereIn("status", FINALIZED_JOB_STATUSES)
+			.where(function () {
+				// Soft-deleted (and some failed) jobs may have no completed_at
+				this.where("completed_at", "<=", retentionCutoff).orWhere(function () {
+					this.whereNull("completed_at").where("updated_at", "<=", retentionCutoff);
+				});
+			});
 
 		const jobsKeysToHardDelete = jobsToHardDelete.map((r: any) => r.key);
 
@@ -52,15 +61,22 @@ export const cleanupStats = async (): Promise<void> => {
 
 export const cleanupLogs = async (): Promise<void> => {
 	// LOGS: CLEANUP
-	if (!appConfig.logs.is_disabled || (appConfig.logs.retention || 60 * 60 * 1000) > 0) {
+	if ((appConfig.logs.retention || 60 * 60 * 1000) > 0) {
 		// in milliseconds, default 1 hour
 		logger.console("INSTANCE", "INFO", "Cleaning logs...");
 
+		const retentionCutoff = subtractNow(appConfig.logs.retention || 60 * 60 * 1000, "milliseconds");
+
+		// General logs (job logs are deleted together with their job)
+		await database.table("logs").where("created_at", "<=", retentionCutoff).where("job_key", null).delete();
+
+		// Orphan job logs whose job no longer exists would otherwise never be deleted
 		await database
 			.table("logs")
-			.where("created_at", "<=", subtractNow(appConfig.logs.retention || 60 * 60 * 1000, "milliseconds"))
-			.where("job_key", null) // do not delete job logs
-			.delete(); // in milliseconds, default 1 hour
+			.where("created_at", "<=", retentionCutoff)
+			.whereNotNull("job_key")
+			.whereNotIn("job_key", database.table("jobs").select("key"))
+			.delete();
 
 		logger.console("INSTANCE", "INFO", "Logs cleaning completed!");
 	}

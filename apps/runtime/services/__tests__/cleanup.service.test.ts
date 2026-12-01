@@ -63,8 +63,6 @@ describe("Cleanup Service", () => {
 			};
 
 			// Mock the chain to return jobs on the final where call
-			mockQuery.where.mockReturnValueOnce(mockQuery);
-			mockQuery.whereNotNull.mockReturnValueOnce(mockQuery);
 			mockQuery.where.mockResolvedValueOnce([{ key: "job1" }, { key: "job2" }]);
 
 			(database.table as any).mockReturnValue(mockQuery);
@@ -72,6 +70,7 @@ describe("Cleanup Service", () => {
 
 			await cleanupCompletedJobs();
 
+			expect(mockQuery.whereIn).toHaveBeenCalledWith("status", ["COMPLETED", "FAILED", "TIMEOUT", "CANCELLED", "DELETED"]);
 			expect(logger.console).toHaveBeenCalledWith("INSTANCE", "INFO", "Cleaning up completed jobs...");
 			expect(storage.delete).toHaveBeenCalledWith("/jobs/job1");
 			expect(storage.delete).toHaveBeenCalledWith("/jobs/job2");
@@ -100,8 +99,6 @@ describe("Cleanup Service", () => {
 			};
 
 			// Mock the chain properly
-			mockQuery.where.mockReturnValueOnce(mockQuery);
-			mockQuery.whereNotNull.mockReturnValueOnce(mockQuery);
 			mockQuery.where.mockResolvedValueOnce([{ key: "job1" }]);
 
 			(database.table as any).mockReturnValue(mockQuery);
@@ -123,8 +120,6 @@ describe("Cleanup Service", () => {
 			};
 
 			// Mock the chain properly - should return empty array
-			mockQuery.where.mockReturnValueOnce(mockQuery);
-			mockQuery.whereNotNull.mockReturnValueOnce(mockQuery);
 			mockQuery.where.mockResolvedValueOnce([]);
 
 			(database.table as any).mockReturnValue(mockQuery);
@@ -154,9 +149,12 @@ describe("Cleanup Service", () => {
 	});
 
 	describe("cleanupLogs", () => {
-		it("should cleanup old logs when retention is configured", async () => {
+		it("should cleanup old general logs and orphan job logs", async () => {
 			const mockQuery: any = {
+				select: vi.fn().mockReturnThis(),
 				where: vi.fn().mockReturnThis(),
+				whereNotNull: vi.fn().mockReturnThis(),
+				whereNotIn: vi.fn().mockReturnThis(),
 				delete: vi.fn().mockResolvedValue(5)
 			};
 
@@ -166,7 +164,9 @@ describe("Cleanup Service", () => {
 
 			expect(logger.console).toHaveBeenCalledWith("INSTANCE", "INFO", "Cleaning logs...");
 			expect(mockQuery.where).toHaveBeenCalledWith("job_key", null);
-			expect(mockQuery.delete).toHaveBeenCalled();
+			expect(mockQuery.whereNotNull).toHaveBeenCalledWith("job_key");
+			expect(mockQuery.whereNotIn).toHaveBeenCalledWith("job_key", mockQuery);
+			expect(mockQuery.delete).toHaveBeenCalledTimes(2);
 			expect(logger.console).toHaveBeenCalledWith("INSTANCE", "INFO", "Logs cleaning completed!");
 		});
 	});

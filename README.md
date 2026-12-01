@@ -741,7 +741,7 @@ Delete all data (stats, logs, instances, jobs, notifications)
 | -------------------------- | ------- | ------------- | ------------------------------------- |
 | `VOLTAGE_STATS_RETENTION`  | number  | `31536000000` | Stats retention period (ms, 365 days) |
 | `VOLTAGE_LOGS_IS_DISABLED` | boolean | `false`       | Disable logging                       |
-| `VOLTAGE_LOGS_RETENTION`   | number  | `3600000`     | Logs retention period (ms, 1 hour)    |
+| `VOLTAGE_LOGS_RETENTION`   | number  | `3600000`     | Logs retention period (ms, 1 hour); job logs are deleted with their job |
 
 ---
 
@@ -754,7 +754,7 @@ Delete all data (stats, logs, instances, jobs, notifications)
 | `VOLTAGE_JOBS_PROCESS_TIMEOUT`          | number  | `1800000`  | Processing timeout (ms, 30 minutes)  |
 | `VOLTAGE_JOBS_ENQUEUE_ON_RECEIVE`       | boolean | `true`     | Auto-enqueue on receive              |
 | `VOLTAGE_JOBS_ENQUEUE_LIMIT`            | number  | `10`       | Jobs per enqueue                     |
-| `VOLTAGE_JOBS_RETENTION`                | number  | `86400000` | Job retention period (ms, 24 hours)  |
+| `VOLTAGE_JOBS_RETENTION`                | number  | `604800000` | Retention period of finalized (completed, failed, timed out, cancelled, deleted) jobs (ms, 7 days) |
 | `VOLTAGE_JOBS_INPUT_ANALYSIS`           | boolean | `true`     | Analyze job input                    |
 | `VOLTAGE_JOBS_PREVIEW_GENERATION`       | boolean | `true`     | Generate preview for job input       |
 | `VOLTAGE_JOBS_NSFW_DETECTION`           | boolean | `false`    | NSFW detection for job input         |

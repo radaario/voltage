@@ -18,16 +18,13 @@ export class JobUploader {
 		this.job = job;
 		this.output = output;
 
-		// Use output's destination if available, otherwise fall back to global destination
+		// Use output's destination if available, otherwise fall back to global destination; no type means the default storage
 		this.destination = { ...this.job?.destination, ...this.output?.destination };
-
-		if (!this.destination) {
-			throw new Error("No destination specified for job output!");
-		}
+		this.destination.type = String(this.destination.type || "LOCAL").toUpperCase();
 
 		// OUTPUT: TYPE: CHECK
-		if (!["LOCAL", ...HTTPS_TYPES, ...STORAGE_S3_LIKE_TYPES, ...STORAGE_FTP_TYPES].includes(this.destination.type.toUpperCase())) {
-			throw new Error(`Job output destination type is unsupported: ${this.destination.type.toUpperCase()}!`);
+		if (!["LOCAL", ...HTTPS_TYPES, ...STORAGE_S3_LIKE_TYPES, ...STORAGE_FTP_TYPES].includes(this.destination.type)) {
+			throw new Error(`Job output destination type is unsupported: ${this.destination.type}!`);
 		}
 
 		this.tempJobDir = path.join(appConfig.temp_dir, "jobs", job.key);

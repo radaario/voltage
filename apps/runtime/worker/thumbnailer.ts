@@ -1,5 +1,5 @@
 import { config as appConfig } from "@voltage/core/config";
-import { THUMBNAIL_FORMATS, FFMPEG_PRESETS } from "@voltage/core/constants";
+import { THUMBNAIL_FORMATS } from "@voltage/core/constants";
 import { storage } from "@voltage/utils";
 
 import { spawn } from "child_process";
@@ -53,10 +53,6 @@ export class JobThumbnailer {
 			const ffmpegThreads = this.getConfigThreads();
 			if (ffmpegThreads) ffmpegArgs.push("-threads", ffmpegThreads);
 
-			if (typeof this.job.config?.ffmpeg_threads === "number" && this.job.config.ffmpeg_threads >= 0) {
-				ffmpegArgs.push("-threads", String(this.job.config.ffmpeg_threads));
-			}
-
 			ffmpegArgs.push(
 				"-ss",
 				offset.toString(),
@@ -68,10 +64,6 @@ export class JobThumbnailer {
 				"-quality",
 				(options.quality || appConfig.jobs.preview.quality || 75).toString() // quality
 			);
-
-			// Ffmpeg Preset
-			const ffmpegPreset = this.getConfigPreset();
-			if (ffmpegPreset) ffmpegArgs.push("-preset", ffmpegPreset);
 
 			ffmpegArgs.push(tempJobInputPreviewFilePath);
 
@@ -98,7 +90,7 @@ export class JobThumbnailer {
 			});
 
 			try {
-				storage.config(appConfig.storage);
+				await storage.config(appConfig.storage);
 				await storage.upload(
 					tempJobInputPreviewFilePath,
 					`/jobs/${this.job.key}/preview.${tempJobInputPreviewFileFormat.toLowerCase()}`
@@ -130,22 +122,6 @@ export class JobThumbnailer {
 
 		if (typeof appConfig.utils.ffmpeg?.threads === "number" && appConfig.utils.ffmpeg?.threads >= 0) {
 			return String(appConfig.utils.ffmpeg.threads);
-		}
-
-		return null;
-	}
-
-	private getConfigPreset(): string | null {
-		if (this.job.config?.ffmpeg_preset === null) {
-			return null;
-		}
-
-		if (this.job.config?.ffmpeg_preset && FFMPEG_PRESETS.includes(this.job.config.ffmpeg_preset.toUpperCase())) {
-			return this.job.config.ffmpeg_preset.toLocaleLowerCase().replace("_", "");
-		}
-
-		if (appConfig.utils.ffmpeg?.preset && FFMPEG_PRESETS.includes(appConfig.utils.ffmpeg.preset)) {
-			return appConfig.utils.ffmpeg.preset.toLocaleLowerCase().replace("_", "");
 		}
 
 		return null;
