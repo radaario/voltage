@@ -64,7 +64,7 @@ async function cleanup() {
 
 async function maintenanceLoop() {
 	try {
-		await maintainInstancesAndWorkers();
+		if (!isShuttingDown) await maintainInstancesAndWorkers([...workersProcessMap.keys()]);
 	} catch (error: Error | any) {
 		await logger.insert("INSTANCE", "ERROR", "Maintaining instances and workers failed!", { ...error });
 	}

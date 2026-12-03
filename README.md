@@ -698,8 +698,8 @@ Delete all data (stats, logs, instances, jobs, notifications)
 | `VOLTAGE_RUNTIME_IS_DISABLED`         | boolean | `false`      | Disable runtime service                      |
 | `VOLTAGE_INSTANCES_KEY_METHOD`        | string  | `IP_ADDRESS` | Instance key method (IP_ADDRESS, UNIQUE_KEY) |
 | `VOLTAGE_INSTANCES_MAINTAIN_INTERVAL` | number  | `10000`      | Maintenance interval (ms)                    |
-| `VOLTAGE_INSTANCES_ONLINE_TIMEOUT`    | number  | `15000`      | Online timeout (ms)                          |
-| `VOLTAGE_INSTANCES_PURGE_AFTER`       | number  | `60000`      | Purge after (ms)                             |
+| `VOLTAGE_INSTANCES_ONLINE_TIMEOUT`    | number  | `60000`      | Online timeout (ms)                          |
+| `VOLTAGE_INSTANCES_PURGE_AFTER`       | number  | `300000`     | Purge after (ms)                             |
 | `VOLTAGE_WORKERS_MAX`                 | number  | `1`          | Maximum workers per instance                 |
 | `VOLTAGE_WORKERS_PER_CPU_CORE`        | number  | `1`          | Workers per CPU core                         |
 | `VOLTAGE_WORKERS_BUSY_INTERVAL`       | number  | `1000`       | Worker busy check interval (ms)              |
@@ -737,37 +737,37 @@ Delete all data (stats, logs, instances, jobs, notifications)
 
 ### Statistics & Logs
 
-| Variable                   | Type    | Default       | Description                           |
-| -------------------------- | ------- | ------------- | ------------------------------------- |
-| `VOLTAGE_STATS_RETENTION`  | number  | `31536000000` | Stats retention period (ms, 365 days) |
-| `VOLTAGE_LOGS_IS_DISABLED` | boolean | `false`       | Disable logging                       |
+| Variable                   | Type    | Default       | Description                                                             |
+| -------------------------- | ------- | ------------- | ----------------------------------------------------------------------- |
+| `VOLTAGE_STATS_RETENTION`  | number  | `31536000000` | Stats retention period (ms, 365 days)                                   |
+| `VOLTAGE_LOGS_IS_DISABLED` | boolean | `false`       | Disable logging                                                         |
 | `VOLTAGE_LOGS_RETENTION`   | number  | `3600000`     | Logs retention period (ms, 1 hour); job logs are deleted with their job |
 
 ---
 
 ### Jobs Configuration
 
-| Variable                                | Type    | Default    | Description                          |
-| --------------------------------------- | ------- | ---------- | ------------------------------------ |
-| `VOLTAGE_JOBS_QUEUE_TIMEOUT`            | number  | -          | Queue timeout (ms, 5 minutes)        |
-| `VOLTAGE_JOBS_PROCESS_INTERVAL`         | number  | `1000`     | Processing interval (ms)             |
-| `VOLTAGE_JOBS_PROCESS_TIMEOUT`          | number  | `1800000`  | Processing timeout (ms, 30 minutes)  |
-| `VOLTAGE_JOBS_ENQUEUE_ON_RECEIVE`       | boolean | `true`     | Auto-enqueue on receive              |
-| `VOLTAGE_JOBS_ENQUEUE_LIMIT`            | number  | `10`       | Jobs per enqueue                     |
-| `VOLTAGE_JOBS_RETENTION`                | number  | `604800000` | Retention period of finalized (completed, failed, timed out, cancelled, deleted) jobs (ms, 7 days) |
-| `VOLTAGE_JOBS_INPUT_ANALYSIS`           | boolean | `true`     | Analyze job input                    |
-| `VOLTAGE_JOBS_PREVIEW_GENERATION`       | boolean | `true`     | Generate preview for job input       |
-| `VOLTAGE_JOBS_NSFW_DETECTION`           | boolean | `false`    | NSFW detection for job input         |
-| `VOLTAGE_JOBS_PRIORITY`                 | number  | `1000`     | Default job priority                 |
-| `VOLTAGE_JOBS_TRY`                      | number  | `3`        | Default retry attempts               |
-| `VOLTAGE_JOBS_TRY_MIN`                  | number  | `1`        | Minimum retry attempts               |
-| `VOLTAGE_JOBS_TRY_MAX`                  | number  | `3`        | Maximum retry attempts               |
-| `VOLTAGE_JOBS_RETRY_IN`                 | number  | `60000`    | Default retry delay (ms, 1 minute)   |
-| `VOLTAGE_JOBS_RETRY_IN_MIN`             | number  | `60000`    | Minimum retry delay (ms)             |
-| `VOLTAGE_JOBS_RETRY_IN_MAX`             | number  | `3600000`  | Maximum retry delay (ms, 60 minutes) |
-| `VOLTAGE_JOBS_PREVIEW_FORMAT`           | string  | `PNG`      | Preview format (PNG, JPG, BMP, WEBP) |
-| `VOLTAGE_JOBS_PREVIEW_QUALITY`          | number  | `75`       | Preview quality (0-100)              |
-| `VOLTAGE_JOBS_OUTPUTS_PROCESS_INTERVAL` | number  | `10000`    | Job outputs processing interval (ms) |
+| Variable | Type | Default | Description |
+| --- | --- | --- | --- |
+| `VOLTAGE_JOBS_QUEUE_TIMEOUT` | number | - | Queue timeout (ms, 5 minutes) |
+| `VOLTAGE_JOBS_PROCESS_INTERVAL` | number | `1000` | Processing interval (ms) |
+| `VOLTAGE_JOBS_PROCESS_TIMEOUT` | number | `1800000` | Processing timeout (ms, 30 minutes) |
+| `VOLTAGE_JOBS_ENQUEUE_ON_RECEIVE` | boolean | `true` | Auto-enqueue on receive |
+| `VOLTAGE_JOBS_ENQUEUE_LIMIT` | number | `10` | Jobs per enqueue |
+| `VOLTAGE_JOBS_RETENTION` | number | `604800000` | Retention period of finalized (completed, failed, timed out, cancelled, deleted) jobs (ms, 7 days) |
+| `VOLTAGE_JOBS_INPUT_ANALYSIS` | boolean | `true` | Analyze job input |
+| `VOLTAGE_JOBS_PREVIEW_GENERATION` | boolean | `true` | Generate preview for job input |
+| `VOLTAGE_JOBS_NSFW_DETECTION` | boolean | `false` | NSFW detection for job input |
+| `VOLTAGE_JOBS_PRIORITY` | number | `1000` | Default job priority |
+| `VOLTAGE_JOBS_TRY` | number | `3` | Default retry attempts |
+| `VOLTAGE_JOBS_TRY_MIN` | number | `1` | Minimum retry attempts |
+| `VOLTAGE_JOBS_TRY_MAX` | number | `3` | Maximum retry attempts |
+| `VOLTAGE_JOBS_RETRY_IN` | number | `60000` | Default retry delay (ms, 1 minute) |
+| `VOLTAGE_JOBS_RETRY_IN_MIN` | number | `60000` | Minimum retry delay (ms) |
+| `VOLTAGE_JOBS_RETRY_IN_MAX` | number | `3600000` | Maximum retry delay (ms, 60 minutes) |
+| `VOLTAGE_JOBS_PREVIEW_FORMAT` | string | `PNG` | Preview format (PNG, JPG, BMP, WEBP) |
+| `VOLTAGE_JOBS_PREVIEW_QUALITY` | number | `75` | Preview quality (0-100) |
+| `VOLTAGE_JOBS_OUTPUTS_PROCESS_INTERVAL` | number | `10000` | Job outputs processing interval (ms) |
 
 ---
 

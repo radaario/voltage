@@ -164,5 +164,21 @@ describe("Instances Service", () => {
 
 			expect(logger.console).toHaveBeenCalledWith("INSTANCE", "INFO", "Maintaining instance (another-instance-key)...");
 		});
+
+		it("should recover terminated workers except the ones with a running process", async () => {
+			const mockQuery: any = {
+				where: vi.fn().mockReturnThis(),
+				whereNotIn: vi.fn().mockReturnThis(),
+				update: vi.fn().mockResolvedValue(2)
+			};
+			vi.mocked(database.table).mockReturnValue(mockQuery);
+
+			await maintainInstance("test-instance-key", ["running-worker-key"]);
+
+			expect(mockQuery.where).toHaveBeenCalledWith("status", "TERMINATED");
+			expect(mockQuery.whereNotIn).toHaveBeenCalledWith("key", ["running-worker-key"]);
+			expect(mockQuery.update).toHaveBeenCalledWith(expect.objectContaining({ status: "IDLE", job_key: null }));
+			expect(logger.insert).toHaveBeenCalledWith("INSTANCE", "WARNING", "2 terminated workers recovered for instance!");
+		});
 	});
 });

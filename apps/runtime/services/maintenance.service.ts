@@ -6,7 +6,7 @@ import { timeoutBusyWorkers, idleTimeoutWorkers, terminateInactiveInstanceWorker
 
 const selfInstanceKey = getInstanceKey();
 
-export const maintainInstancesAndWorkers = async (): Promise<void> => {
+export const maintainInstancesAndWorkers = async (runningWorkerKeys: string[] = []): Promise<void> => {
 	logger.console("INSTANCE", "INFO", "Maintaining instances and workers...");
 
 	const now = getNow();
@@ -28,7 +28,7 @@ export const maintainInstancesAndWorkers = async (): Promise<void> => {
 		instances.push(selfInstance);
 	}
 
-	await maintainInstance(selfInstanceKey);
+	await maintainInstance(selfInstanceKey, runningWorkerKeys);
 
 	// INSTANCE: SELECT: MASTER
 	const masterInstance = await getMasterInstance(instances);

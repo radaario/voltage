@@ -159,6 +159,10 @@ function validateRuntime(config: any): void {
 		throw new ConfigValidationError("VOLTAGE_INSTANCES_ONLINE_TIMEOUT must be at least 1000ms (1 second)");
 	}
 
+	if (config.runtime.online_timeout <= config.runtime.maintain_interval) {
+		throw new ConfigValidationError("VOLTAGE_INSTANCES_ONLINE_TIMEOUT must be greater than VOLTAGE_INSTANCES_MAINTAIN_INTERVAL");
+	}
+
 	if (config.runtime.workers.busy_interval < 1000) {
 		throw new ConfigValidationError("VOLTAGE_WORKERS_BUSY_INTERVAL must be at least 1000ms (1 second)");
 	}

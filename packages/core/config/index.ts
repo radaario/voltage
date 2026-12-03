@@ -144,8 +144,8 @@ export const config = {
 		is_disabled: getEnvBoolean("VOLTAGE_RUNTIME_IS_DISABLED", false), // Disable runtime entirely
 		key_method: getEnv("VOLTAGE_INSTANCES_KEY_METHOD", INSTANCE_KEY_METHODS[0]), // e.g., "IP_ADDRESS", "UNIQUE_KEY"
 		maintain_interval: getEnvNumber("VOLTAGE_INSTANCES_MAINTAIN_INTERVAL", 10 * 1000), // 10 seconds
-		online_timeout: getEnvNumber("VOLTAGE_INSTANCES_ONLINE_TIMEOUT", 15 * 1000), // 15 seconds
-		purge_after: getEnvNumber("VOLTAGE_INSTANCES_PURGE_AFTER", 60 * 1000), // 1 minute
+		online_timeout: getEnvNumber("VOLTAGE_INSTANCES_ONLINE_TIMEOUT", 60 * 1000), // 60 seconds
+		purge_after: getEnvNumber("VOLTAGE_INSTANCES_PURGE_AFTER", 300 * 1000), // 5 minutes
 		workers: {
 			per_cpu_core: runtimeWorkersPerCpuCore, // e.g., 1 worker per CPU core
 			max: runtimeWorkersMax, // e.g., maximum workers

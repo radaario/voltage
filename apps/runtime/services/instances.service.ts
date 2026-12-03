@@ -75,7 +75,7 @@ export const restartInstance = async (instanceKey: string, instance: any): Promi
 	} catch (error: Error | any) {}
 };
 
-export const maintainInstance = async (instanceKey: string): Promise<void> => {
+export const maintainInstance = async (instanceKey: string, runningWorkerKeys: string[] = []): Promise<void> => {
 	logger.console("INSTANCE", "INFO", `Maintaining instance${instanceKey !== selfInstanceKey ? " (" + instanceKey + ")" : ""}...`);
 
 	const now = getNow();
@@ -93,6 +93,32 @@ export const maintainInstance = async (instanceKey: string): Promise<void> => {
 
 		// INSTANCE: WORKERs: UPDATE
 		await database.table("instances_workers").where("instance_key", instanceKey).where("status", "IDLE").update({ updated_at: now });
+
+		// INSTANCE: WORKERs: RECOVER
+		// The MASTER terminates workers of instances it considers offline (e.g. a delayed heartbeat), but this instance is alive,
+		// so bring its terminated workers back. Workers with a still running process are idled by their exit handler instead.
+		let recoverQuery = database
+			.table("instances_workers")
+			.where("instance_key", instanceKey)
+			.where("status", "TERMINATED")
+			.where("index", "<", appConfig.runtime.workers.max);
+
+		if (runningWorkerKeys.length > 0) recoverQuery = recoverQuery.whereNotIn("key", runningWorkerKeys);
+
+		const recoveredWorkersCount = await recoverQuery.update({
+			job_key: null,
+			outcome: JSON.stringify({ message: "The worker was recovered because the instance is online again!" }),
+			status: "IDLE",
+			updated_at: now
+		});
+
+		if (recoveredWorkersCount > 0) {
+			await logger.insert(
+				"INSTANCE",
+				"WARNING",
+				`${recoveredWorkersCount} terminated workers recovered for instance${instanceKey !== selfInstanceKey ? " (" + instanceKey + ")" : ""}!`
+			);
+		}
 
 		logger.console(
 			"INSTANCE",
