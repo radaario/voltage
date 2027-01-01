@@ -414,8 +414,9 @@ export class JobOutputProcessor {
 					);
 					break;
 				case "MAX":
+					// The fitted side can come out odd (16:9 into 720x720 gives 720x405), which yuv420p encoders like libx264 reject
 					videoFilters.push(
-						`scale='min(${this.output.config.width},iw)':'min(${this.output.config.height},ih)':force_original_aspect_ratio=decrease`
+						`scale='min(${this.output.config.width},iw)':'min(${this.output.config.height},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2`
 					);
 					break;
 				case "PAD":

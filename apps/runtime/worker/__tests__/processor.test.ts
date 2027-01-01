@@ -85,4 +85,17 @@ describe("JobOutputProcessor", () => {
 
 		expect(getFfmpegArgs()).not.toContain("-preset");
 	});
+
+	it("keeps both sides even when fit MAX scales to the source aspect ratio", async () => {
+		const job = { key: "job1", config: {}, input: { video: true, audio: true, duration: 20 } };
+		const output = { index: 0, type: "VIDEO", config: { format: "MP4", width: 720, height: 720, fit: "MAX" } };
+
+		await new JobOutputProcessor(job, output).process();
+
+		const args = getFfmpegArgs();
+
+		expect(args[args.indexOf("-vf") + 1]).toBe(
+			"scale='min(720,iw)':'min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+		);
+	});
 });
